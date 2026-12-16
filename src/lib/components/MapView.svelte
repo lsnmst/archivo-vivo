@@ -1,7 +1,7 @@
 <script>
     import { onMount, onDestroy } from "svelte";
     import mapboxgl from "mapbox-gl";
-    import { escapeHtml } from "../utils/escapeHtml";
+    import { escapeHtml } from "../utils/escapeHTML";
     import "mapbox-gl/dist/mapbox-gl.css";
 
     export let archive = [];

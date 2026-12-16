@@ -36,6 +36,19 @@
     function getCategoryLabel(key) {
         return categories?.[key]?.label || key;
     }
+
+    let imgLoaded = false;
+    let imgSrc;
+
+    $: {
+        imgSrc = item.media?.thumb || item.media?.url;
+        imgLoaded = false;
+    }
+
+    function handleImgError() {
+        if (imgSrc !== item.media?.url) imgSrc = item.media.url;
+        else imgLoaded = true; // niente foto: almeno togli l'animazione
+    }
 </script>
 
 <div class="card" on:click={handleAdd}>
@@ -57,8 +70,8 @@
     </div>
 
     <div class="head">
-        <span class="type"
-            >{#if item.mediaType === "image"}
+        <span class="type">
+            {#if item.mediaType === "image"}
                 🖼
             {/if}
             {#if item.mediaType === "video"}
@@ -69,8 +82,8 @@
             {/if}
             {#if item.mediaType === "pdf"}
                 📄
-            {/if}</span
-        >
+            {/if}
+        </span>
         <button class="addColl" on:click={handleAdd}>+</button>
     </div>
 
@@ -86,13 +99,18 @@
 
     <!-- MEDIA -->
     {#if item.media?.type === "image"}
-        <img
-            src={item.media.url}
-            alt={item.title}
-            loading="lazy"
-            draggable="false"
-            on:contextmenu|preventDefault
-        />
+        <div class="ph" class:loaded={imgLoaded}>
+            <img
+                src={imgSrc}
+                alt={item.title}
+                loading="lazy"
+                decoding="async"
+                draggable="false"
+                on:load={() => (imgLoaded = true)}
+                on:error={handleImgError}
+                on:contextmenu|preventDefault
+            />
+        </div>
     {:else if item.media?.type === "video"}
         <p>🎥 video</p>
     {:else if item.media?.type === "audio"}
@@ -106,9 +124,9 @@
     <!-- TEXT -->
     <div class="content">
         <div class="head">
-            <span class="date"
-                ><i>{formatDate(item.date)}</i>, {item.title}</span
-            >
+            <span class="date">
+                <i>{formatDate(item.date)}</i>, {item.title}
+            </span>
         </div>
         <!-- <h3>{item.title}</h3> -->
     </div>
@@ -154,6 +172,8 @@
         height: auto;
         display: block;
         cursor: pointer;
+        opacity: 0;
+        transition: opacity 0.4s ease;
     }
     .card img:hover {
         filter: grayscale(50%);
@@ -212,6 +232,34 @@
         margin-top: 0.35rem;
         margin-bottom: 0.35rem;
         padding: 0.15rem;
+    }
+
+    .ph {
+        aspect-ratio: 4 / 5;
+        background: linear-gradient(
+            100deg,
+            rgba(86, 93, 190, 0.08) 40%,
+            rgba(86, 93, 190, 0.18) 50%,
+            rgba(86, 93, 190, 0.08) 60%
+        );
+        background-size: 200% 100%;
+        animation: shimmer 1.4s linear infinite;
+    }
+
+    .ph.loaded {
+        aspect-ratio: auto;
+        background: none;
+        animation: none;
+    }
+
+    .ph.loaded img {
+        opacity: 1;
+    }
+
+    @keyframes shimmer {
+        to {
+            background-position: -200% 0;
+        }
     }
 
     @media (max-width: 768px) {

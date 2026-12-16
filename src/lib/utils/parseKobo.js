@@ -28,15 +28,17 @@ function getMedia(item) {
         return { type: "none", url: null };
     }
 
-    // 🔥 QUI IL FIX VERO
-    const url =
+    const proxy = (u) =>
         "https://archivo-vivo-kobo.musetta-alessandro.workers.dev/api/media?url=" +
-        encodeURIComponent(file.download_url);
+        encodeURIComponent(u);
+
+    const url = proxy(file.download_url);
 
     const mime = file.mimetype || "";
 
     if (mime.includes("image")) {
-        return { type: "image", url };
+        const thumbSrc = file.download_medium_url || file.download_small_url;
+        return { type: "image", url, thumb: thumbSrc ? proxy(thumbSrc) : url };
     }
 
     if (mime.includes("video")) {

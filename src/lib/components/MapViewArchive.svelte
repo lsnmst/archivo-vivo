@@ -2,7 +2,7 @@
     import { onMount } from "svelte";
     import { categoryColors } from "../utils/categoryColor";
     import { getCategory } from "../utils/categories";
-    import { escapeHtml } from "../utils/escapeHtml";
+    import { escapeHtml } from "../utils/escapeHTML";
     import mapboxgl from "mapbox-gl";
     import "mapbox-gl/dist/mapbox-gl.css";
 
@@ -12,6 +12,7 @@
     let map;
     let mapContainer;
     let markers = [];
+    let mapReady = false;
 
     const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN;
 
@@ -72,15 +73,17 @@
                     ? `<img src="${escapeHtml(item.media.url)}" class="popup-image" alt="" />`
                     : "";
 
-            const popup = new mapboxgl.Popup({
-                offset: 20,
-            }).setHTML(`
-               <div class="category" style="border-bottom: 8px ${color} solid;">
-                 ${label}
-               </div>
-               ${img}
-               ${title}
-            `);
+            const popup = new mapboxgl.Popup({ offset: 20 });
+
+            popup.on("open", () =>
+                popup.setHTML(`
+                   <div class="category" style="border-bottom: 8px ${color} solid;">
+                     ${label}
+                   </div>
+                   ${img}
+                   ${title}
+                `),
+            );
 
             const marker = new mapboxgl.Marker(el)
                 .setLngLat(coords)
@@ -117,6 +120,9 @@
         map.on("load", () => {
             renderMarkers();
         });
+
+        // nasconde il messaggio quando la mappa ha finito di disegnare
+        map.once("idle", () => (mapReady = true));
     });
 
     $: if (map && itemsToShow) {
@@ -124,9 +130,44 @@
     }
 </script>
 
-<div bind:this={mapContainer} class="map"></div>
+<div class="map-wrap">
+    <div bind:this={mapContainer} class="map"></div>
+
+    {#if !mapReady}
+        <div class="map-loading">Cargando mapa…</div>
+    {/if}
+</div>
 
 <style>
+    .map-wrap {
+        position: relative;
+        width: 100%;
+        height: 100%;
+    }
+
+    .map-loading {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: #eee4e4;
+        color: rgb(203, 68, 62);
+        font-family: "Source Code Pro", monospace;
+        font-size: 0.8rem;
+        letter-spacing: 0.05em;
+        animation: pulse 1.2s ease-in-out infinite alternate;
+        z-index: 2;
+    }
+
+    @keyframes pulse {
+        from {
+            opacity: 0.6;
+        }
+        to {
+            opacity: 1;
+        }
+    }
+
     .map {
         width: 100%;
         height: 100%;

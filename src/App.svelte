@@ -26,6 +26,7 @@
 
   let mainEl;
   let archive = [];
+  let loading = true;
   let showArchiveMap = false;
 
   let presentationCompact = false;
@@ -368,7 +369,11 @@
   onMount(async () => {
     readHash();
     ready = true;
-    archive = shuffle(await fetchKobo(), seed);
+    try {
+      archive = shuffle(await fetchKobo(), seed);
+    } finally {
+      loading = false;
+    }
 
     if (sharedParam) await openShared(sharedParam);
 
@@ -386,30 +391,10 @@
 
   function buildPages(items, columns, rowsPerPage = 8) {
     const pageSize = columns * rowsPerPage;
-
     const pages = [];
 
     for (let i = 0; i < items.length; i += pageSize) {
       pages.push(items.slice(i, i + pageSize));
-    }
-
-    if (pages.length <= 1) {
-      return pages;
-    }
-
-    const last = pages[pages.length - 1];
-    const prev = pages[pages.length - 2];
-
-    const remainder = last.length % columns;
-
-    if (remainder !== 0) {
-      const needed = columns - remainder;
-
-      for (let i = 0; i < needed; i++) {
-        if (prev.length > columns) {
-          last.unshift(prev.pop());
-        }
-      }
     }
 
     return pages;
@@ -420,6 +405,11 @@
   $: totalPages = pages.length;
 
   $: paginatedArchive = pages[currentPage - 1] || [];
+
+  $: fillers =
+    currentPage === totalPages
+      ? (columns - (paginatedArchive.length % columns)) % columns
+      : 0;
 
   $: start =
     paginatedArchive.length === 0
@@ -448,16 +438,18 @@
 
   let columns = 4;
 
+  const MIN_CARD = 220;
+  const GAP = 8;
+
   function updateColumns() {
     const width = mainEl?.clientWidth || window.innerWidth;
 
     if (width < 768) {
       columns = 2;
-    } else if (width < 1200) {
-      columns = 3;
-    } else {
-      columns = 4;
+      return;
     }
+
+    columns = Math.max(2, Math.floor((width - 4 + GAP) / (MIN_CARD + GAP)));
   }
 
   $: visiblePages = getVisiblePages(currentPage, totalPages);
@@ -608,19 +600,54 @@
       -->
       <!-- <h2>CIUDAD DE MÉXICO</h2> -->
 
-      <p class="range">
-        {start}–{end} de {filteredArchive.length}
-      </p>
+      {#if loading}
+        <p class="range">Cargando el archivo…</p>
 
-      <div class="grid">
-        {#each paginatedArchive as item}
-          <ArchiveCard
-            {item}
-            on:add={(e) => openPicker(e.detail.item)}
-            on:openCollection={(e) => (activeCollectionId = e.detail.colId)}
-          />
-        {/each}
-      </div>
+        <div
+          class="grid"
+          style={`grid-template-columns: repeat(${columns}, 1fr)`}
+        >
+          {#each Array(columns * 2) as _}
+            <div class="skeleton-card">
+              <div class="sk-line short"></div>
+              <div class="sk-img"></div>
+              <div class="sk-line"></div>
+            </div>
+          {/each}
+        </div>
+      {:else}
+        <p class="range">
+          {start}–{end} de {filteredArchive.length}
+        </p>
+
+        <div
+          class="grid"
+          style={`grid-template-columns: repeat(${columns}, 1fr)`}
+        >
+          {#each paginatedArchive as item}
+            <ArchiveCard
+              {item}
+              on:add={(e) => openPicker(e.detail.item)}
+              on:openCollection={(e) => (activeCollectionId = e.detail.colId)}
+            />
+          {/each}
+
+          <!-- caselle che completano l'ultima riga dell'ultima pagina -->
+          {#each Array(fillers) as _, i}
+            {#if i === 0}
+              <button
+                class="filler filler-map"
+                on:click={() => (showArchiveMap = true)}
+              >
+                Ver todo<br />en el mapa →
+              </button>
+            {:else}
+              <div class="filler" aria-hidden="true"></div>
+            {/if}
+          {/each}
+        </div>
+      {/if}
+
       {#if showPicker}
         <div class="overlay" on:click={closePicker}>
           <div class="modal" on:click|stopPropagation>
@@ -972,6 +999,73 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
     gap: 0.5rem;
+  }
+
+  .skeleton-card {
+    padding: 0.25em;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    box-shadow: 2px 2px 5px rgba(86, 93, 190, 0.3);
+    border: 1px solid rgba(86, 93, 190, 0.1);
+  }
+
+  .sk-img,
+  .sk-line {
+    background: linear-gradient(
+      100deg,
+      rgba(86, 93, 190, 0.08) 40%,
+      rgba(86, 93, 190, 0.18) 50%,
+      rgba(86, 93, 190, 0.08) 60%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.4s linear infinite;
+  }
+
+  .sk-img {
+    aspect-ratio: 4 / 5;
+  }
+
+  .sk-line {
+    height: 0.7rem;
+    width: 80%;
+  }
+
+  .sk-line.short {
+    width: 40%;
+  }
+
+  @keyframes shimmer {
+    to {
+      background-position: -200% 0;
+    }
+  }
+
+  .filler {
+    min-height: 120px;
+    border: 1px dotted var(--text);
+    background: repeating-linear-gradient(
+      45deg,
+      transparent 0 8px,
+      rgba(86, 93, 190, 0.07) 8px 9px
+    );
+  }
+
+  .filler-map {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    font-family: "alagard", monospace;
+    font-size: 0.8rem;
+    line-height: 1.2;
+    color: rgb(203, 68, 62);
+    cursor: pointer;
+  }
+
+  .filler-map:hover {
+    background: var(--text);
+    color: #eee4e4;
   }
 
   .collection-header {
