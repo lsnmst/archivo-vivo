@@ -18,6 +18,10 @@
   import MapView from "./lib/components/MapView.svelte";
   import MapViewArchive from "./lib/components/MapViewArchive.svelte";
   import { demoCollection } from "./lib/utils/demoCollection";
+  import {
+    encodeCollection,
+    decodeCollection,
+  } from "./lib/utils/shareCollection.js";
   import PrintA4 from "./lib/components/PrintA4.svelte";
 
   let mainEl;
@@ -38,8 +42,13 @@
 
   let showCollections = false;
   let mobileTab = "list";
+  let tabsEl;
 
-  $: allCollections = [demoCollection, ...$collections];
+  $: allCollections = [
+    demoCollection,
+    ...(sharedCollection ? [sharedCollection] : []),
+    ...$collections,
+  ];
 
   $: userCollections = $collections;
 
@@ -67,22 +76,169 @@
 
   $: filteredArchive = categoryFilteredArchive;
 
+  $: if (archive.length) backfillCategories();
+
+  function backfillCategories() {
+    const byId = new Map(archive.map((i) => [i.id, i]));
+
+    for (const col of $collections) {
+      for (const it of col.items) {
+        const cat = byId.get(it.id)?.category;
+        if (!it.category && cat) updateItem(col.id, it.id, { category: cat });
+      }
+    }
+  }
+
   function goBack() {
     activeCollectionId = null;
   }
 
+  async function showMobileMap() {
+    mobileTab = "map";
+    await tick();
+    tabsEl?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+
   $: activeCategoryData = activeCategory ? categories[activeCategory] : null;
 
-  function shuffle(array) {
+  let ready = false;
+  let seed;
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function shuffle(array, s) {
+    const rand = mulberry32(s);
     const arr = [...array];
 
     for (let i = arr.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-
+      const j = Math.floor(rand() * (i + 1));
       [arr[i], arr[j]] = [arr[j], arr[i]];
     }
 
     return arr;
+  }
+
+  function readHash() {
+    const p = new URLSearchParams(location.hash.slice(1));
+
+    const cat = p.get("cat");
+    activeCategory = cat && categories[cat] ? cat : null;
+
+    currentPage = Math.max(1, Number(p.get("p")) || 1);
+
+    sharedParam = p.get("share");
+
+    const col = p.get("col");
+    activeCollectionId =
+      !sharedParam &&
+      col &&
+      [demoCollection, ...$collections].some((c) => c.id === col)
+        ? col
+        : null;
+
+    seed = Number(p.get("s")) || Math.floor(Math.random() * 1e9);
+  }
+
+  function writeHash() {
+    const p = new URLSearchParams();
+    p.set("s", String(seed));
+    if (activeCategory) p.set("cat", activeCategory);
+    if (currentPage > 1) p.set("p", String(currentPage));
+    if (activeCollectionId === "shared" && sharedParam)
+      p.set("share", sharedParam);
+    else if (activeCollectionId) p.set("col", activeCollectionId);
+    history.replaceState(null, "", "#" + p.toString());
+  }
+
+  $: if (ready) writeHash(activeCategory, currentPage, activeCollectionId);
+
+  function selectCategory(key) {
+    activeCategory = key;
+    currentPage = 1;
+  }
+
+  /* ---------- condivisione ---------- */
+
+  let sharedParam = null; // la stringa "share=" letta dall'URL
+  let sharedCollection = null; // la collezione ricevuta, in sola lettura
+  let shareStatus = "";
+
+  async function shareCollection(col) {
+    const base = location.origin + location.pathname;
+    let url;
+
+    if (col.isShared) url = location.href;
+    else if (col.isDemo) url = `${base}#col=${col.id}`;
+    else url = `${base}#share=${await encodeCollection(col)}`;
+
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: col.title, url }); // menu di condivisione su telefono
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      shareStatus = "¡Enlace copiado!";
+    } catch (err) {
+      if (err?.name === "AbortError") return; // l'utente ha chiuso il menu
+      prompt("Copia este enlace:", url);
+    }
+
+    setTimeout(() => (shareStatus = ""), 2500);
+  }
+
+  async function openShared(param) {
+    try {
+      const data = await decodeCollection(param);
+      const byId = new Map(archive.map((i) => [i.id, i]));
+
+      const items = data.i
+        .map(([id, customTitle, customDescription]) => {
+          const base = byId.get(id);
+          return base
+            ? {
+                ...base,
+                customTitle: customTitle || null,
+                customDescription: customDescription || null,
+              }
+            : null; // elemento non più presente nell'archivio
+        })
+        .filter(Boolean);
+
+      sharedCollection = {
+        id: "shared",
+        title: data.t,
+        description: data.d,
+        items,
+        isDemo: true, // sola lettura, niente "Eliminar"
+        isShared: true,
+        settings: { color: "#000000", showPath: true, showNumbers: true },
+      };
+
+      activeCollectionId = "shared";
+    } catch (err) {
+      console.error(err);
+      sharedParam = null;
+      alert("El enlace compartido no es válido.");
+    }
+  }
+
+  function saveShared() {
+    const { id, isDemo, isShared, ...rest } = sharedCollection;
+    const newId = crypto.randomUUID();
+
+    collections.update((cols) => [...cols, { ...rest, id: newId }]);
+
+    sharedCollection = null;
+    sharedParam = null;
+    activeCollectionId = newId;
   }
 
   function handleCreate() {
@@ -210,7 +366,11 @@
   }
 
   onMount(async () => {
-    archive = shuffle(await fetchKobo());
+    readHash();
+    ready = true;
+    archive = shuffle(await fetchKobo(), seed);
+
+    if (sharedParam) await openShared(sharedParam);
 
     updateColumns();
 
@@ -272,7 +432,7 @@
       : filteredArchive.indexOf(paginatedArchive[paginatedArchive.length - 1]) +
         1;
 
-  $: if (currentPage > totalPages) {
+  $: if (archive.length && currentPage > totalPages) {
     currentPage = 1;
   }
 
@@ -367,10 +527,12 @@
   <section class="main" bind:this={mainEl}>
     {#if !activeCollectionId}
       <!-- ARCHIVE VIEW -->
-      <h2 style="font-size: 1.1rem;border-bottom: 1px dotted var(--text);border-top: 1px dotted var(--text);">CARTOGRAFÍA DE LA COTIDIANIDAD</h2>
-      <p
-        style="font-size: 0.7rem !important;font-style: italic;"
+      <h2
+        style="font-size: 1.1rem;border-bottom: 1px dotted var(--text);border-top: 1px dotted var(--text);"
       >
+        CARTOGRAFÍA DE LA COTIDIANIDAD
+      </h2>
+      <p style="font-size: 0.7rem !important;font-style: italic;">
         de Armando Maravilla
       </p>
 
@@ -405,7 +567,7 @@
     background-color: ${activeCategory === null ? "var(--text)" : "transparent"};
     color: ${activeCategory === null ? "#fff" : "var(--text)"};
   `}
-          on:click={() => (activeCategory = null)}
+          on:click={() => selectCategory(null)}
         >
           Todo
         </button>
@@ -419,7 +581,7 @@
         activeCategory === key ? categoryColors[key] : "transparent"
       };
     `}
-            on:click={() => (activeCategory = key)}
+            on:click={() => selectCategory(key)}
           >
             {cat.label}
           </button>
@@ -462,24 +624,27 @@
       {#if showPicker}
         <div class="overlay" on:click={closePicker}>
           <div class="modal" on:click|stopPropagation>
-            <h3>Añadir a la colección</h3>
+            {#if selectableCollections.length > 0}
+              <h3>Añadir a la colección</h3>
 
-            <!-- LISTA -->
-            <div class="list">
-              {#each selectableCollections as col}
-                <button
-                  class="collection-btn"
-                  disabled={col.isDemo}
-                  on:click={() => handleSelectCollection(col.id)}
-                >
-                  <span>{col.title}</span>
-                  <small>{col.items.length}</small>
-                </button>
-              {/each}
-            </div>
+              <!-- LISTA -->
+              <div class="list">
+                {#each selectableCollections as col}
+                  <button
+                    class="collection-btn"
+                    on:click={() => handleSelectCollection(col.id)}
+                  >
+                    <span>{col.title}</span>
+                    <small>{col.items.length}</small>
+                  </button>
+                {/each}
+              </div>
 
-            <!-- DIVIDER -->
-            <div class="divider">o crea una nueva colección</div>
+              <!-- DIVIDER -->
+              <div class="divider">o crea una nueva colección</div>
+            {:else}
+              <h3>Crea una nueva colección</h3>
+            {/if}
 
             <!-- CREATE -->
             <div class="create">
@@ -541,6 +706,20 @@
           >
             📄 Imprimir
           </button>
+          <button
+            class="print-btn"
+            on:click={() => shareCollection(collection)}
+          >
+            🔗 Compartir
+          </button>
+          {#if collection.isShared}
+            <button class="print-btn" on:click={saveShared}>
+              ＋ Guardar en mis colecciones
+            </button>
+          {/if}
+          {#if shareStatus}
+            <span class="share-status">{shareStatus}</span>
+          {/if}
           {#if !collection.isDemo}
             <button
               class="delete-btn"
@@ -588,7 +767,7 @@
         </div>
       </div>
 
-      <div class="mobile-tabs">
+      <div class="mobile-tabs" bind:this={tabsEl}>
         <button
           class:active={mobileTab === "list"}
           on:click={() => (mobileTab = "list")}
@@ -596,10 +775,7 @@
           Ítems de la colección
         </button>
 
-        <button
-          class:active={mobileTab === "map"}
-          on:click={() => (mobileTab = "map")}
-        >
+        <button class:active={mobileTab === "map"} on:click={showMobileMap}>
           Mapa
         </button>
       </div>
@@ -1105,6 +1281,13 @@
     margin: 0.1rem;
   }
 
+  .share-status {
+    font-size: 0.65rem;
+    font-style: italic;
+    color: rgb(203, 68, 62);
+    margin: 0.1rem;
+  }
+
   .range {
     font-size: 0.75rem;
     color: var(--text);
@@ -1194,11 +1377,12 @@
     width: 40px;
     height: 40px;
     border: none;
-    border-radius: 999px;
-    background: rgba(0, 0, 0, 0.7);
-    color: white;
+    border-radius: 99px;
+    background: #eee4e4;
+    color: rgb(0, 0, 0);
     cursor: pointer;
     font-size: 1rem;
+    font-weight: bolder;
   }
 
   .filters {
@@ -1282,6 +1466,7 @@
     }
     .layout {
       display: block;
+      height: 100dvh;
     }
     .sidebar {
       display: none;
@@ -1331,7 +1516,12 @@
     .mobile-tabs {
       display: flex;
       gap: 0.5rem;
-      margin-bottom: 1rem;
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      margin-bottom: 0;
+      padding: 0.4rem 0;
+      background: #eee4e4;
     }
     .mobile-tabs button {
       flex: 1;
@@ -1349,7 +1539,9 @@
       display: none;
     }
     .collection-map {
-      height: 70vh;
+      height: calc(100dvh - 58px - 3.25rem);
+      min-height: 320px;
+      overflow: hidden;
     }
     .collection-items {
       overflow: visible;

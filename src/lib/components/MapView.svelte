@@ -1,6 +1,7 @@
 <script>
-    import { onMount } from "svelte";
+    import { onMount, onDestroy } from "svelte";
     import mapboxgl from "mapbox-gl";
+    import { escapeHtml } from "../utils/escapeHtml";
     import "mapbox-gl/dist/mapbox-gl.css";
 
     export let archive = [];
@@ -9,6 +10,8 @@
     let map;
     let mapContainer;
     let markers = [];
+    let lastBounds = null;
+    let resizeObserver;
 
     const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN;
 
@@ -55,7 +58,7 @@
                 offset: 20,
             }).setHTML(`
                 <strong>${i + 1}.</strong>
-                ${item.title}
+                ${escapeHtml(item.customTitle || item.title)}
             `);
 
             const marker = new mapboxgl.Marker(el)
@@ -68,12 +71,17 @@
             bounds.extend(coords);
         }
 
-        if (!bounds.isEmpty()) {
-            map.fitBounds(bounds, {
-                padding: 60,
-                maxZoom: 15,
-            });
-        }
+        lastBounds = bounds.isEmpty() ? null : bounds;
+        fitToMarkers();
+    }
+
+    function fitToMarkers() {
+        if (!map || !lastBounds) return;
+
+        map.fitBounds(lastBounds, {
+            padding: 40,
+            maxZoom: 15,
+        });
     }
 
     onMount(() => {
@@ -93,6 +101,26 @@
         map.on("load", () => {
             renderMarkers();
         });
+
+        // su mobile la mappa nasce nella tab nascosta:
+        // quando diventa visibile si ridimensiona e si ricentra sui marker
+        let hidden = true;
+
+        resizeObserver = new ResizeObserver(() => {
+            const nowHidden = mapContainer.clientWidth === 0;
+
+            if (!nowHidden) map.resize();
+            if (hidden && !nowHidden) fitToMarkers();
+
+            hidden = nowHidden;
+        });
+
+        resizeObserver.observe(mapContainer);
+    });
+
+    onDestroy(() => {
+        resizeObserver?.disconnect();
+        map?.remove();
     });
 
     $: if (map && itemsToShow) {
@@ -116,7 +144,7 @@
     :global(.custom-marker-view .marker) {
         width: 28px;
         height: 28px;
-        background:#eee4e4;
+        background: #eee4e4;
         color: rgb(203, 68, 62);
         border-radius: 20%;
         display: flex;

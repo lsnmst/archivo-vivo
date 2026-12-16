@@ -2,6 +2,7 @@
     import { onMount } from "svelte";
     import { categoryColors } from "../utils/categoryColor";
     import { getCategory } from "../utils/categories";
+    import { escapeHtml } from "../utils/escapeHtml";
     import mapboxgl from "mapbox-gl";
     import "mapbox-gl/dist/mapbox-gl.css";
 
@@ -64,20 +65,21 @@
                 </div>
                 `;
 
+            const label = escapeHtml(getCategory(item.category)?.label ?? "");
+            const title = escapeHtml(item.title);
+            const img =
+                item.media?.type === "image"
+                    ? `<img src="${escapeHtml(item.media.url)}" class="popup-image" alt="" />`
+                    : "";
+
             const popup = new mapboxgl.Popup({
                 offset: 20,
             }).setHTML(`
-               <div class="category" style="
-                border-bottom: 8px ${color} solid;
-                ">
-                 ${getCategory(item.category)?.label}
-                </div>
-             ${
-                 item.media?.type === "image"
-                     ? `<img src="${item.media.url}" class="popup-image" />`
-                     : ""
-             }
-                ${item.title}
+               <div class="category" style="border-bottom: 8px ${color} solid;">
+                 ${label}
+               </div>
+               ${img}
+               ${title}
             `);
 
             const marker = new mapboxgl.Marker(el)

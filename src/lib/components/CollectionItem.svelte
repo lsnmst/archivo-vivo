@@ -49,19 +49,10 @@
     }
 </script>
 
-<div class="item">
-    <div class="header">
-        <span class="index">{index + 1}</span>
-    </div>
-
-    {#if item.category || category}
-        <div class="category-tag" style={`background:${categoryColor}`}>
-            {category?.label || item.category}
-        </div>
-    {/if}
-
+<div class="item" class:no-image={item.media?.type !== "image"}>
     {#if item.media?.type === "image"}
         <img
+            class="thumb"
             src={item.media.url}
             alt=""
             draggable="false"
@@ -69,161 +60,217 @@
         />
     {/if}
 
-    <input
-        bind:this={titleEl}
-        class="collitem"
-        value={item.customTitle ?? ""}
-        placeholder={koboTitle}
-        on:input={(e) => {
-            updateTitle(e);
-        }}
-    />
+    <div class="body">
+        <div class="header">
+            <span class="index">{index + 1}</span>
 
-    <textarea
-        bind:this={descEl}
-        class="colldescr"
-        value={item.customDescription ?? ""}
-        placeholder={koboDescription || "Aquí puedes añadir una nota, una descripción o una historia sobre este lugar"}
-        on:input={(e) => {
-            updateDescription(e);
-            autoResize(e.target);
-        }}
-    />
-
-    {#if !readonly}
-        <div class="controls">
-            <button
-                on:click={() => removeFromCollection(collectionId, item.id)}
-            >
-                🗑
-            </button>
-
-            <button on:click={() => moveItem(collectionId, index, index - 1)}>
-                ↑
-            </button>
-
-            <button on:click={() => moveItem(collectionId, index, index + 1)}>
-                ↓
-            </button>
+            {#if category}
+                <span class="category-tag" style={`--cat:${categoryColor}`}>
+                    {category.label}
+                </span>
+            {/if}
         </div>
-    {/if}
+
+        <input
+            bind:this={titleEl}
+            class="collitem"
+            value={item.customTitle ?? ""}
+            placeholder={koboTitle}
+            {readonly}
+            on:input={(e) => {
+                updateTitle(e);
+            }}
+        />
+
+        <textarea
+            bind:this={descEl}
+            class="colldescr"
+            value={item.customDescription ?? ""}
+            placeholder={koboDescription ||
+                "Aquí puedes añadir una nota, una descripción o una historia sobre este lugar"}
+            {readonly}
+            on:input={(e) => {
+                updateDescription(e);
+                autoResize(e.target);
+            }}
+        />
+
+        {#if !readonly}
+            <div class="controls">
+                <button
+                    title="Quitar"
+                    on:click={() => removeFromCollection(collectionId, item.id)}
+                >
+                    🗑
+                </button>
+                <button
+                    title="Subir"
+                    on:click={() => moveItem(collectionId, index, index - 1)}
+                >
+                    ↑
+                </button>
+                <button
+                    title="Bajar"
+                    on:click={() => moveItem(collectionId, index, index + 1)}
+                >
+                    ↓
+                </button>
+            </div>
+        {/if}
+    </div>
 </div>
 
 <style>
-    .category-tag {
-        font-family: "alagard", monospace !important;
-        display: inline-block;
-        width: fit-content;
-        padding: 0.25rem 0.5rem;
-        margin-bottom: 0.35rem;
-
-        font-size: 0.6rem;
-        line-height: 0.75rem;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-
-        color: var(--text);
-        border-radius: 5px;
-
-        font-weight: 500;
-    }
-
-    img {
-        -webkit-user-drag: none;
-        user-select: none;
-        -webkit-user-select: none;
-        -webkit-touch-callout: none;
-    }
-
     .item {
+        display: grid;
+        grid-template-columns: minmax(120px, 38%) 1fr;
+        gap: 0.6rem;
+        align-items: start;
         padding: 0.5rem;
-        margin-bottom: 0.5rem;
-        -webkit-box-shadow: 2px 2px 5px rgba(86, 93, 190, 0.7);
+        margin-bottom: 0.6rem;
         box-shadow: 2px 2px 5px rgba(86, 93, 190, 0.7);
         border: 1px solid rgba(86, 93, 190, 0.1);
     }
 
-    input {
-        width: 100%;
-        font-size: 0.9em;
-        margin-top: 0.3rem;
+    .item.no-image {
+        grid-template-columns: 1fr;
     }
 
-    textarea {
+    /* FOTO */
+    .thumb {
+        display: block;
         width: 100%;
-        font-size: 0.8em;
-        margin-top: 0.3rem;
-    }
-
-    img {
-        width: 60%;
+        aspect-ratio: 4 / 5;
         object-fit: cover;
+        border-radius: 4px;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-user-drag: none;
+        -webkit-touch-callout: none;
     }
 
-    .controls {
+    /* TESTO */
+    .body {
         display: flex;
-        gap: 0.3rem;
-        margin-top: 0.4rem;
+        flex-direction: column;
+        gap: 0.35rem;
+        min-width: 0; /* evita che i testi lunghi allarghino la colonna */
+    }
+
+    .header {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        flex-wrap: wrap;
+    }
+
+    .index {
+        flex: 0 0 auto;
+        width: 22px;
+        height: 22px;
+        display: grid;
+        place-items: center;
+        border-radius: 20%;
+        background: rgb(203, 68, 62);
+        color: #eee4e4;
+        font-family: "Source Code Pro", monospace;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .category-tag {
+        max-width: 100%;
+        padding: 0.3rem 0.5rem;
+        border-radius: 5px;
+        background: var(--cat);
+        color: var(--text);
+        font-family: "alagard", monospace;
+        font-size: 0.6rem;
+        line-height: 1;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* CAMPI */
+    .collitem,
+    .colldescr {
+        width: 100%;
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0.3rem 0.4rem;
+        background: transparent;
+        color: var(--text);
+        border: 1px dashed var(--text);
+        border-radius: 6px;
+        font-family: "Source Code Pro", monospace;
+        font-style: normal;
     }
 
     .collitem {
-        font-family: "Source Code Pro", monospace !important;
-        font-optical-sizing: auto !important;
-        font-style: normal !important;
-        background: transparent;
-        border: none;
-        color: var(--text);
         font-size: 0.75rem;
         font-weight: 600;
-        line-height: 0.8rem;
-        border: 1px dashed var(--text);
-        border-radius: 6px;
-        padding: 2px;
     }
 
     .colldescr {
-        font-family: "Source Code Pro", monospace !important;
-        font-optical-sizing: auto !important;
-        font-style: normal !important;
+        min-height: 3.5em;
         font-size: 0.7rem;
-        background: transparent;
-        border: none;
+        line-height: 1.3;
+        resize: none;
+        overflow: hidden;
+    }
+
+    .collitem::placeholder,
+    .colldescr::placeholder {
         color: var(--text);
-        border: 1px dashed var(--text);
-        border-radius: 6px;
-        padding: 2px;
+        opacity: 0.55;
+    }
+
+    .collitem:focus,
+    .colldescr:focus {
+        outline: none;
+        border-style: solid;
+    }
+
+    /* nella demo (sola lettura) niente bordo tratteggiato */
+    .collitem[readonly],
+    .colldescr[readonly] {
+        border-color: transparent;
+        padding-left: 0;
+    }
+
+    /* BOTTONI */
+    .controls {
+        display: flex;
+        gap: 0.3rem;
     }
 
     .controls button {
-        padding: 0.3rem 0.5rem;
+        padding: 0.25rem 0.5rem;
+        border: 1px solid var(--text);
+        border-radius: 5px;
+        background: var(--text);
+        color: #eee4e4;
+        font-size: 0.75rem;
+        line-height: 1;
         cursor: pointer;
-        background: transparent;
-        border: none;
-        background-color: var(--text);
-        border: 1px solid var(--text);
     }
+
     .controls button:hover {
-        background-color: #eee4e4;
+        background: #eee4e4;
         color: var(--text);
-        border: 1px solid var(--text);
     }
-    .index {
-        width: 22px;
-        height: 22px;
-        border-radius: 20%;
-        background: rgb(203, 68, 62) !important;
-        color: white;
-        font-size: 12px;
-        display: grid;
-        place-items: center;
-        font-weight: bold;
-        margin-bottom: 6px;
-    }
-    .header span {
-        background-color: var(--text);
-        font-weight: 200;
-        font-family: "Source Code Pro", monospace !important;
-        font-optical-sizing: auto !important;
-        font-style: normal !important;
+
+    /* MOBILE: tutto in colonna, foto a tutta larghezza */
+    @media (max-width: 768px) {
+        .item {
+            grid-template-columns: 1fr;
+        }
+
+        .thumb {
+            aspect-ratio: 4 / 3;
+        }
     }
 </style>

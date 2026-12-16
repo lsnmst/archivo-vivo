@@ -151,6 +151,7 @@ export function addToCollection(collectionId, item) {
             location,
             date: item.date || null,
             mediaType: item.mediaType || null,
+            category: item.category || null,
           },
         ],
       };
