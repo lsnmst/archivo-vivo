@@ -285,7 +285,7 @@
                                                 <div class="credits">
                                                     <span>
                                                         Concepto, fotografía :
-                                                         {AUTHOR}
+                                                        {AUTHOR}
                                                     </span>
                                                 </div>
                                             </div>
@@ -451,7 +451,7 @@
     .l-bitacora {
         font-size: 7mm;
         font-weight: 700;
-        font-family: var(--mono);
+        font-family: "alagard", monospace !important;
     }
 
     .l-small {
@@ -580,7 +580,7 @@
     .panel-list h2 {
         margin: 0 0 5mm;
         text-align: center;
-        font-family: var(--title);
+        font-family: "alagard", monospace !important;
         font-weight: 700;
         font-size: 5mm;
         color: var(--blue);
@@ -593,6 +593,7 @@
         display: flex;
         flex-direction: column;
         gap: 1.4mm;
+        font-family: var(--mono);
     }
 
     .panel-list li {
@@ -655,6 +656,7 @@
         gap: 1mm;
         font-size: 2.2mm;
         color: var(--blue-dark);
+        font-family: var(--mono);
     }
 
     .credits strong {

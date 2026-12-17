@@ -100,10 +100,29 @@
     tabsEl?.scrollIntoView({ block: "start", behavior: "smooth" });
   }
 
+  let archiveScroll = 0; 
+  let prevCollectionId = null;
+
+  $: if (mainEl) handleViewChange(activeCollectionId);
+
+  async function handleViewChange(id) {
+    if (id === prevCollectionId) return;
+
+    if (prevCollectionId === null) archiveScroll = mainEl.scrollTop;
+
+    prevCollectionId = id;
+    if (id) mobileTab = "list"; 
+
+    await tick(); 
+
+    mainEl.scrollTo({ top: id ? 0 : archiveScroll });
+  }
+
   $: activeCategoryData = activeCategory ? categories[activeCategory] : null;
 
   let ready = false;
   let seed;
+  let missingCollection = false;
 
   function mulberry32(a) {
     return function () {
@@ -138,12 +157,12 @@
     sharedParam = p.get("share");
 
     const col = p.get("col");
-    activeCollectionId =
-      !sharedParam &&
-      col &&
-      [demoCollection, ...$collections].some((c) => c.id === col)
-        ? col
-        : null;
+    const exists = [demoCollection, ...$collections].some((c) => c.id === col);
+
+    activeCollectionId = !sharedParam && col && exists ? col : null;
+
+    // link a una collezione personale aperto su un altro browser
+    missingCollection = !sharedParam && !!col && !exists;
 
     seed = Number(p.get("s")) || Math.floor(Math.random() * 1e9);
   }
@@ -527,6 +546,18 @@
       <p style="font-size: 0.7rem !important;font-style: italic;">
         de Armando Maravilla
       </p>
+
+      {#if missingCollection}
+        <div class="notice">
+          <p>
+            Esta colección está guardada solo en el navegador de quien la creó.
+            Para compartirla, hay que abrirla y usar el botón
+            <strong>🔗 Compartir</strong>: ese enlace incluye la colección
+            completa.
+          </p>
+          <button on:click={() => (missingCollection = false)}>✕</button>
+        </div>
+      {/if}
 
       <!--       
       <div class="presentation" class:compact={presentationCompact}>
@@ -1380,6 +1411,31 @@
     font-style: italic;
     color: rgb(203, 68, 62);
     margin: 0.1rem;
+  }
+
+  .notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    margin: 0.8rem 0.2rem;
+    padding: 0.6rem 0.8rem;
+    border: 1px dashed rgb(203, 68, 62);
+    border-radius: 6px;
+    font-size: 0.7rem;
+    line-height: 1.3;
+    color: var(--text);
+  }
+
+  .notice p {
+    margin: 0;
+    flex: 1;
+  }
+
+  .notice button {
+    border: none;
+    background: none;
+    color: rgb(203, 68, 62);
+    cursor: pointer;
   }
 
   .range {
